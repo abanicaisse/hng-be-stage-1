@@ -1,0 +1,29 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model AnalyzedString {
+  id        String   @id // SHA-256 hash
+  value     String   @unique
+  length    Int
+  isPalindrome Boolean @map("is_palindrome")
+  uniqueCharacters Int @map("unique_characters")
+  wordCount Int @map("word_count")
+  sha256Hash String @map("sha256_hash")
+  characterFrequencyMap Json @map("character_frequency_map")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("analyzed_strings")
+}
