@@ -8,7 +8,36 @@ import { AppError, AnalyzedStringResponse } from '../types';
 const router = Router();
 const prisma = new PrismaClient();
 
-function formatResponse(record: any): AnalyzedStringResponse {
+interface DatabaseRecord {
+  id: string;
+  value: string;
+  length: number;
+  isPalindrome: boolean;
+  uniqueCharacters: number;
+  wordCount: number;
+  sha256Hash: string;
+  characterFrequencyMap: unknown;
+  createdAt: Date;
+}
+
+interface WhereClause {
+  isPalindrome?: boolean;
+  length?: {
+    gte?: number;
+    lte?: number;
+  };
+  wordCount?: number;
+}
+
+interface FilterOptions {
+  is_palindrome?: boolean;
+  min_length?: number;
+  max_length?: number;
+  word_count?: number;
+  contains_character?: string;
+}
+
+function formatResponse(record: DatabaseRecord): AnalyzedStringResponse {
   return {
     id: record.id,
     value: record.value,
@@ -18,7 +47,7 @@ function formatResponse(record: any): AnalyzedStringResponse {
       unique_characters: record.uniqueCharacters,
       word_count: record.wordCount,
       sha256_hash: record.sha256Hash,
-      character_frequency_map: record.characterFrequencyMap as Record<string, number>,
+      character_frequency_map: (record.characterFrequencyMap as Record<string, number>) || {},
     },
     created_at: record.createdAt.toISOString(),
   };
@@ -46,7 +75,7 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
     }
 
     // Store in database
-    const record = await prisma.analyzedString.create({
+    const record = (await prisma.analyzedString.create({
       data: {
         id: properties.sha256_hash,
         value,
@@ -57,7 +86,7 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
         sha256Hash: properties.sha256_hash,
         characterFrequencyMap: properties.character_frequency_map,
       },
-    });
+    })) as DatabaseRecord;
 
     console.log(`[${new Date().toISOString()}] Created string: "${value}"`);
 
@@ -71,9 +100,9 @@ router.get('/:string_value', async (req: Request, res: Response, next: NextFunct
   try {
     const { string_value } = req.params;
 
-    const record = await prisma.analyzedString.findUnique({
+    const record = (await prisma.analyzedString.findUnique({
       where: { value: string_value },
-    });
+    })) as DatabaseRecord | null;
 
     if (!record) {
       throw new AppError(404, 'String does not exist in the system');
@@ -87,15 +116,9 @@ router.get('/:string_value', async (req: Request, res: Response, next: NextFunct
 
 router.get('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const filters = filterQuerySchema.parse(req.query) as {
-      is_palindrome?: boolean;
-      min_length?: number;
-      max_length?: number;
-      word_count?: number;
-      contains_character?: string;
-    };
+    const filters = filterQuerySchema.parse(req.query) as FilterOptions;
 
-    const whereClause: any = {};
+    const whereClause: WhereClause = {};
 
     if (filters.is_palindrome !== undefined) {
       whereClause.isPalindrome = filters.is_palindrome;
@@ -113,10 +136,10 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
       whereClause.wordCount = filters.word_count;
     }
 
-    let records = await prisma.analyzedString.findMany({
+    let records = (await prisma.analyzedString.findMany({
       where: whereClause,
       orderBy: { createdAt: 'desc' },
-    });
+    })) as DatabaseRecord[];
 
     if (filters.contains_character) {
       records = records.filter((record: { value: string }) =>
@@ -157,15 +180,9 @@ router.post(
         );
       }
 
-      const parsedFilters = NaturalLanguageService.parseQuery(prompt) as {
-        is_palindrome?: boolean;
-        min_length?: number;
-        max_length?: number;
-        word_count?: number;
-        contains_character?: string;
-      };
+      const parsedFilters = NaturalLanguageService.parseQuery(prompt) as FilterOptions;
 
-      const whereClause: any = {};
+      const whereClause: WhereClause = {};
 
       if (parsedFilters.is_palindrome !== undefined) {
         whereClause.isPalindrome = parsedFilters.is_palindrome;
@@ -189,10 +206,10 @@ router.post(
         whereClause.wordCount = parsedFilters.word_count;
       }
 
-      let records = await prisma.analyzedString.findMany({
+      let records = (await prisma.analyzedString.findMany({
         where: whereClause,
         orderBy: { createdAt: 'desc' },
-      });
+      })) as DatabaseRecord[];
 
       if (parsedFilters.contains_character) {
         records = records.filter((record: { value: string }) =>
@@ -220,9 +237,9 @@ router.delete('/:string_value', async (req: Request, res: Response, next: NextFu
   try {
     const { string_value } = req.params;
 
-    const record = await prisma.analyzedString.findUnique({
+    const record = (await prisma.analyzedString.findUnique({
       where: { value: string_value },
-    });
+    })) as DatabaseRecord | null;
 
     if (!record) {
       throw new AppError(404, 'String does not exist in the system');
